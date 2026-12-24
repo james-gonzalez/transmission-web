@@ -25,10 +25,39 @@ var Version = "dev"
 
 // Config holds application configuration
 type Config struct {
+	Client           string // "transmission" (default) or "qbittorrent"
 	TransmissionURL  string
 	TransmissionUser string
 	TransmissionPass string
+	QBittorrentURL   string
+	QBittorrentUser  string
+	QBittorrentPass  string
 	ListenAddr       string
+}
+
+// Backend is a torrent daemon the web UI can drive. Every implementation
+// speaks the JSON shapes below (which follow Transmission's RPC), so the
+// frontend doesn't care which daemon is behind it. Torrent IDs are info-hash
+// strings.
+type Backend interface {
+	GetTorrents() ([]Torrent, error)
+	GetSessionStats() (*SessionStats, error)
+	GetSessionInfo() (*SessionInfo, error)
+	TestPort() (bool, error)
+	GetFreeSpace(path string) (*FreeSpace, error)
+	GetDownloadDir() (string, error)
+	AddTorrent(magnetOrURL string, torrentData []byte) error
+	StartTorrent(id string) error
+	StopTorrent(id string) error
+	ReannounceTorrent(id string) error
+	ReannounceAll() error
+	RemoveTorrent(id string, deleteData bool) error
+	GetPeers(id string) ([]Peer, error)
+	GetTrackers(id string) ([]TrackerStats, error)
+	GetFiles(id string) ([]File, error)
+	SetSeedRatio(id string, ratio float64, mode int) error
+	SetGlobalSeedRatio(ratio float64, enabled bool) error
+	SetFilesWanted(id string, indices []int, wanted bool) error
 }
 
 // TransmissionClient handles communication with Transmission RPC
@@ -55,7 +84,7 @@ type RPCResponse struct {
 type Torrent struct {
 	SeedRatioLimit float64 `json:"seedRatioLimit"`
 	SeedRatioMode  int     `json:"seedRatioMode"`
-	ID             int     `json:"id"`
+	ID             string  `json:"id"` // info hash
 	Name           string  `json:"name"`
 	Status         int     `json:"status"`
 	PercentDone    float64 `json:"percentDone"`
@@ -70,10 +99,6 @@ type Torrent struct {
 	Error          int     `json:"error"`
 	ErrorString    string  `json:"errorString"`
 	AddedDate      int64   `json:"addedDate"`
-}
-
-type TorrentList struct {
-	Torrents []Torrent `json:"torrents"`
 }
 
 type SessionStats struct {
@@ -257,7 +282,7 @@ func (c *TransmissionClient) GetTorrents() ([]Torrent, error) {
 		Method: "torrent-get",
 		Arguments: map[string]interface{}{
 			"fields": []string{
-				"id", "name", "status", "percentDone", "rateDownload", "rateUpload",
+				"hashString", "name", "status", "percentDone", "rateDownload", "rateUpload",
 				"uploadRatio", "sizeWhenDone", "downloadedEver", "uploadedEver",
 				"peersConnected", "eta", "error", "errorString", "addedDate",
 				"seedRatioLimit", "seedRatioMode",
@@ -270,12 +295,24 @@ func (c *TransmissionClient) GetTorrents() ([]Torrent, error) {
 		return nil, err
 	}
 
-	var list TorrentList
+	// Transmission's numeric id is per-session; the hash is what we expose as
+	// the ID, and Transmission accepts it anywhere "ids" is taken.
+	var list struct {
+		Torrents []struct {
+			Torrent
+			HashString string `json:"hashString"`
+		} `json:"torrents"`
+	}
 	if err := json.Unmarshal(resp.Arguments, &list); err != nil {
 		return nil, err
 	}
 
-	return list.Torrents, nil
+	torrents := make([]Torrent, len(list.Torrents))
+	for i, t := range list.Torrents {
+		torrents[i] = t.Torrent
+		torrents[i].ID = t.HashString
+	}
+	return torrents, nil
 }
 
 func (c *TransmissionClient) GetSessionStats() (*SessionStats, error) {
@@ -395,28 +432,28 @@ func (c *TransmissionClient) AddTorrent(magnetOrURL string, torrentData []byte) 
 	return err
 }
 
-func (c *TransmissionClient) StartTorrent(id int) error {
+func (c *TransmissionClient) StartTorrent(id string) error {
 	req := &RPCRequest{
 		Method:    "torrent-start",
-		Arguments: map[string]interface{}{"ids": []int{id}},
+		Arguments: map[string]interface{}{"ids": []string{id}},
 	}
 	_, err := c.doRequest(req)
 	return err
 }
 
-func (c *TransmissionClient) StopTorrent(id int) error {
+func (c *TransmissionClient) StopTorrent(id string) error {
 	req := &RPCRequest{
 		Method:    "torrent-stop",
-		Arguments: map[string]interface{}{"ids": []int{id}},
+		Arguments: map[string]interface{}{"ids": []string{id}},
 	}
 	_, err := c.doRequest(req)
 	return err
 }
 
-func (c *TransmissionClient) ReannounceTorrent(id int) error {
+func (c *TransmissionClient) ReannounceTorrent(id string) error {
 	req := &RPCRequest{
 		Method:    "torrent-reannounce",
-		Arguments: map[string]interface{}{"ids": []int{id}},
+		Arguments: map[string]interface{}{"ids": []string{id}},
 	}
 	_, err := c.doRequest(req)
 	return err
@@ -430,11 +467,11 @@ func (c *TransmissionClient) ReannounceAll() error {
 	return err
 }
 
-func (c *TransmissionClient) RemoveTorrent(id int, deleteData bool) error {
+func (c *TransmissionClient) RemoveTorrent(id string, deleteData bool) error {
 	req := &RPCRequest{
 		Method: "torrent-remove",
 		Arguments: map[string]interface{}{
-			"ids":               []int{id},
+			"ids":               []string{id},
 			"delete-local-data": deleteData,
 		},
 	}
@@ -442,11 +479,11 @@ func (c *TransmissionClient) RemoveTorrent(id int, deleteData bool) error {
 	return err
 }
 
-func (c *TransmissionClient) GetPeers(id int) ([]Peer, error) {
+func (c *TransmissionClient) GetPeers(id string) ([]Peer, error) {
 	req := &RPCRequest{
 		Method: "torrent-get",
 		Arguments: map[string]interface{}{
-			"ids":    []int{id},
+			"ids":    []string{id},
 			"fields": []string{"id", "peers"},
 		},
 	}
@@ -467,11 +504,11 @@ func (c *TransmissionClient) GetPeers(id int) ([]Peer, error) {
 	return []Peer{}, nil
 }
 
-func (c *TransmissionClient) GetTrackers(id int) ([]TrackerStats, error) {
+func (c *TransmissionClient) GetTrackers(id string) ([]TrackerStats, error) {
 	req := &RPCRequest{
 		Method: "torrent-get",
 		Arguments: map[string]interface{}{
-			"ids":    []int{id},
+			"ids":    []string{id},
 			"fields": []string{"id", "trackerStats"},
 		},
 	}
@@ -492,11 +529,11 @@ func (c *TransmissionClient) GetTrackers(id int) ([]TrackerStats, error) {
 	return []TrackerStats{}, nil
 }
 
-func (c *TransmissionClient) GetFiles(id int) ([]File, error) {
+func (c *TransmissionClient) GetFiles(id string) ([]File, error) {
 	req := &RPCRequest{
 		Method: "torrent-get",
 		Arguments: map[string]interface{}{
-			"ids":    []int{id},
+			"ids":    []string{id},
 			"fields": []string{"id", "files", "fileStats"},
 		},
 	}
@@ -551,11 +588,11 @@ func (c *TransmissionClient) GetFiles(id int) ([]File, error) {
 
 // SetSeedRatio sets the per-torrent seed ratio limit.
 // mode: 0=global, 1=stop at ratio, 2=seed forever
-func (c *TransmissionClient) SetSeedRatio(id int, ratio float64, mode int) error {
+func (c *TransmissionClient) SetSeedRatio(id string, ratio float64, mode int) error {
 	req := &RPCRequest{
 		Method: "torrent-set",
 		Arguments: map[string]interface{}{
-			"ids":            []int{id},
+			"ids":            []string{id},
 			"seedRatioLimit": ratio,
 			"seedRatioMode":  mode,
 		},
@@ -579,7 +616,7 @@ func (c *TransmissionClient) SetGlobalSeedRatio(ratio float64, enabled bool) err
 	return err
 }
 
-func (c *TransmissionClient) SetFilesWanted(id int, indices []int, wanted bool) error {
+func (c *TransmissionClient) SetFilesWanted(id string, indices []int, wanted bool) error {
 	field := "files-wanted"
 	if !wanted {
 		field = "files-unwanted"
@@ -587,7 +624,7 @@ func (c *TransmissionClient) SetFilesWanted(id int, indices []int, wanted bool) 
 	req := &RPCRequest{
 		Method: "torrent-set",
 		Arguments: map[string]interface{}{
-			"ids": []int{id},
+			"ids": []string{id},
 			field: indices,
 		},
 	}
@@ -597,10 +634,10 @@ func (c *TransmissionClient) SetFilesWanted(id int, indices []int, wanted bool) 
 
 // Server holds the application state
 type Server struct {
-	client *TransmissionClient
+	client Backend
 
 	cacheMu      sync.RWMutex
-	cachedPort   bool
+	cachedPort   *bool // nil when the daemon can't tell
 	cachedPortAt time.Time
 	cachedFS     *FreeSpace
 	cachedFSAt   time.Time
@@ -696,7 +733,8 @@ func (s *Server) pollStream() []byte {
 }
 
 // cachedPortOpen returns TestPort result, refreshing at most once every 60s.
-func (s *Server) cachedPortOpen() bool {
+// nil means unknown: the check failed or the daemon doesn't support it.
+func (s *Server) cachedPortOpen() *bool {
 	s.cacheMu.RLock()
 	if time.Since(s.cachedPortAt) < 60*time.Second {
 		v := s.cachedPort
@@ -705,12 +743,15 @@ func (s *Server) cachedPortOpen() bool {
 	}
 	s.cacheMu.RUnlock()
 
-	open, _ := s.client.TestPort()
+	var result *bool
+	if open, err := s.client.TestPort(); err == nil {
+		result = &open
+	}
 	s.cacheMu.Lock()
-	s.cachedPort = open
+	s.cachedPort = result
 	s.cachedPortAt = time.Now()
 	s.cacheMu.Unlock()
-	return open
+	return result
 }
 
 // cachedFreeSpace returns FreeSpace, refreshing at most once every 60s.
@@ -748,7 +789,7 @@ func (s *Server) cachedFreeSpace() *FreeSpace {
 	return fs
 }
 
-func NewServer(client *TransmissionClient) *Server {
+func NewServer(client Backend) *Server {
 	s := &Server{
 		client: client,
 	}
@@ -917,7 +958,7 @@ func (s *Server) handleAction(w http.ResponseWriter, r *http.Request) {
 
 	var req struct {
 		Action     string  `json:"action"`
-		ID         int     `json:"id"`
+		ID         string  `json:"id"`
 		DeleteData bool    `json:"deleteData"`
 		Ratio      float64 `json:"ratio"`
 		RatioMode  int     `json:"ratioMode"`
@@ -965,16 +1006,15 @@ func (s *Server) handleAction(w http.ResponseWriter, r *http.Request) {
 func (s *Server) handlePeers(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "application/json")
 
-	idStr := r.URL.Query().Get("id")
-	if idStr == "" {
+	id := r.URL.Query().Get("id")
+	if id == "" {
 		if err := json.NewEncoder(w).Encode(map[string]string{"error": "missing id parameter"}); err != nil {
 			log.Printf("Failed to encode error response: %v", err)
 		}
 		return
 	}
 
-	var id int
-	if _, err := fmt.Sscanf(idStr, "%d", &id); err != nil {
+	if !isHash(id) {
 		if encErr := json.NewEncoder(w).Encode(map[string]string{"error": "invalid id"}); encErr != nil {
 			log.Printf("Failed to encode error response: %v", encErr)
 		}
@@ -999,16 +1039,15 @@ func (s *Server) handlePeers(w http.ResponseWriter, r *http.Request) {
 func (s *Server) handleTrackers(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "application/json")
 
-	idStr := r.URL.Query().Get("id")
-	if idStr == "" {
+	id := r.URL.Query().Get("id")
+	if id == "" {
 		if err := json.NewEncoder(w).Encode(map[string]string{"error": "missing id parameter"}); err != nil {
 			log.Printf("Failed to encode error response: %v", err)
 		}
 		return
 	}
 
-	var id int
-	if _, err := fmt.Sscanf(idStr, "%d", &id); err != nil {
+	if !isHash(id) {
 		if encErr := json.NewEncoder(w).Encode(map[string]string{"error": "invalid id"}); encErr != nil {
 			log.Printf("Failed to encode error response: %v", encErr)
 		}
@@ -1033,16 +1072,15 @@ func (s *Server) handleTrackers(w http.ResponseWriter, r *http.Request) {
 func (s *Server) handleFiles(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "application/json")
 
-	idStr := r.URL.Query().Get("id")
-	if idStr == "" {
+	id := r.URL.Query().Get("id")
+	if id == "" {
 		if err := json.NewEncoder(w).Encode(map[string]string{"error": "missing id parameter"}); err != nil {
 			log.Printf("Failed to encode error response: %v", err)
 		}
 		return
 	}
 
-	var id int
-	if _, err := fmt.Sscanf(idStr, "%d", &id); err != nil {
+	if !isHash(id) {
 		if encErr := json.NewEncoder(w).Encode(map[string]string{"error": "invalid id"}); encErr != nil {
 			log.Printf("Failed to encode error response: %v", encErr)
 		}
@@ -1071,9 +1109,9 @@ func (s *Server) handleSetFiles(w http.ResponseWriter, r *http.Request) {
 	}
 
 	var req struct {
-		ID      int   `json:"id"`
-		Indices []int `json:"indices"`
-		Wanted  bool  `json:"wanted"`
+		ID      string `json:"id"`
+		Indices []int  `json:"indices"`
+		Wanted  bool   `json:"wanted"`
 	}
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
 		http.Error(w, err.Error(), http.StatusBadRequest)
@@ -1126,15 +1164,40 @@ func (s *Server) handleStats(w http.ResponseWriter, _ *http.Request) {
 	}
 }
 
+// isHash reports whether id looks like a torrent info hash (hex digits), the
+// only kind of ID the backends hand out.
+func isHash(id string) bool {
+	for _, c := range id {
+		if !strings.ContainsRune("0123456789abcdefABCDEF", c) {
+			return false
+		}
+	}
+	return id != ""
+}
+
 func main() {
 	config := Config{
+		Client:           getEnv("TORRENT_CLIENT", "transmission"),
 		TransmissionURL:  getEnv("TRANSMISSION_URL", "http://localhost:9091/transmission/rpc"),
 		TransmissionUser: getEnv("TRANSMISSION_USER", "transmission"),
 		TransmissionPass: getEnv("TRANSMISSION_PASS", ""),
+		QBittorrentURL:   getEnv("QBITTORRENT_URL", "http://localhost:8080"),
+		QBittorrentUser:  getEnv("QBITTORRENT_USER", "admin"),
+		QBittorrentPass:  getEnv("QBITTORRENT_PASS", ""),
 		ListenAddr:       getEnv("LISTEN_ADDR", ":8080"),
 	}
 
-	client := NewTransmissionClient(config.TransmissionURL, config.TransmissionUser, config.TransmissionPass)
+	var client Backend
+	switch config.Client {
+	case "transmission":
+		client = NewTransmissionClient(config.TransmissionURL, config.TransmissionUser, config.TransmissionPass)
+		log.Printf("Connecting to Transmission at %s", config.TransmissionURL)
+	case "qbittorrent":
+		client = NewQBittorrentClient(config.QBittorrentURL, config.QBittorrentUser, config.QBittorrentPass)
+		log.Printf("Connecting to qBittorrent at %s", config.QBittorrentURL)
+	default:
+		log.Fatalf("Unknown TORRENT_CLIENT %q: want transmission or qbittorrent", config.Client)
+	}
 
 	server := NewServer(client)
 
@@ -1160,7 +1223,6 @@ func main() {
 	http.Handle("/api/action", gz(http.HandlerFunc(server.handleAction)))
 
 	log.Printf("Starting server on %s", config.ListenAddr)
-	log.Printf("Connecting to Transmission at %s", config.TransmissionURL)
 
 	// Create HTTP server with timeouts for security
 	srv := &http.Server{

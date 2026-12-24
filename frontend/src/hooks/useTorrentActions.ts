@@ -30,18 +30,18 @@ export function useTorrentActions() {
   }, [])
 
   return {
-    start: (id: number) => run({ action: 'start', id }),
-    stop: (id: number) => run({ action: 'stop', id }),
-    startMany: (ids: number[]) =>
+    start: (id: string) => run({ action: 'start', id }),
+    stop: (id: string) => run({ action: 'stop', id }),
+    startMany: (ids: string[]) =>
       runMany(ids.map((id) => ({ action: 'start', id })), `Started ${plural(ids.length)}`),
-    stopMany: (ids: number[]) =>
+    stopMany: (ids: string[]) =>
       runMany(ids.map((id) => ({ action: 'stop', id })), `Stopped ${plural(ids.length)}`),
-    remove: (id: number, deleteData: boolean) =>
+    remove: (id: string, deleteData: boolean) =>
       run({ action: 'remove', id, deleteData }, 'Torrent removed'),
-    reannounce: (id: number) => run({ action: 'reannounce', id }, 'Reannounce requested'),
-    reannounceMany: (ids: number[]) =>
+    reannounce: (id: string) => run({ action: 'reannounce', id }, 'Reannounce requested'),
+    reannounceMany: (ids: string[]) =>
       runMany(ids.map((id) => ({ action: 'reannounce', id })), `Reannounce requested for ${plural(ids.length)}`),
-    setRatio: (id: number, ratio: number, ratioMode: number) =>
+    setRatio: (id: string, ratio: number, ratioMode: number) =>
       run({ action: 'set-ratio', id, ratio, ratioMode }, 'Ratio updated'),
   }
 }

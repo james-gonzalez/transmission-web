@@ -16,7 +16,7 @@ interface TorrentListProps {
 }
 
 export function TorrentList({ torrents, filter, search, sort, onRequestRemove }: TorrentListProps) {
-  const [openId, setOpenId] = useState<number | null>(null)
+  const [openId, setOpenId] = useState<string | null>(null)
   const [page, setPage] = useState(1)
   const filtered = sortTorrents(filterTorrents(torrents, filter, search), sort)
   const totalPages = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE))

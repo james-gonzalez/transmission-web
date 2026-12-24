@@ -4,7 +4,7 @@ import type { TrackerStats } from '@/api/types'
 import { formatDateTime, formatRelativeTime } from '@/lib/format'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 
-export function TrackersPanel({ torrentId }: { torrentId: number }) {
+export function TrackersPanel({ torrentId }: { torrentId: string }) {
   const [trackers, setTrackers] = useState<TrackerStats[] | null>(null)
 
   useEffect(() => {

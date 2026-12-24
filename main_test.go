@@ -95,7 +95,7 @@ func (f *fakeTransmission) callCount() int {
 func TestDoRequestNegotiatesSessionID(t *testing.T) {
 	f, client := newFakeTransmission(t)
 
-	if err := client.StartTorrent(1); err != nil {
+	if err := client.StartTorrent("0123456789abcdef0123456789abcdef01234567"); err != nil {
 		t.Fatalf("StartTorrent: %v", err)
 	}
 	if got := f.callCount(); got != 1 {
@@ -108,7 +108,7 @@ func TestDoRequestNegotiatesSessionID(t *testing.T) {
 
 	// Transmission rotates the session id; the client should pick up the new one.
 	f.sessionID = "sid-2"
-	if err := client.StopTorrent(1); err != nil {
+	if err := client.StopTorrent("0123456789abcdef0123456789abcdef01234567"); err != nil {
 		t.Fatalf("StopTorrent after rotation: %v", err)
 	}
 	if got := f.lastCall(t).Method; got != "torrent-stop" {
@@ -132,7 +132,7 @@ func TestDoRequestGivesUpOnRepeatedConflict(t *testing.T) {
 	}))
 	t.Cleanup(srv.Close)
 
-	err := NewTransmissionClient(srv.URL, "", "").StartTorrent(1)
+	err := NewTransmissionClient(srv.URL, "", "").StartTorrent("0123456789abcdef0123456789abcdef01234567")
 	if err == nil || !strings.Contains(err.Error(), "session ID negotiation failed") {
 		t.Fatalf("err = %v, want session negotiation failure", err)
 	}
@@ -150,7 +150,7 @@ func TestGetFilesZipsWantedFlags(t *testing.T) {
 		"fileStats": []any{map[string]any{"wanted": true}, map[string]any{"wanted": false}},
 	}}}
 
-	files, err := client.GetFiles(7)
+	files, err := client.GetFiles("0123456789abcdef0123456789abcdef01234567")
 	if err != nil {
 		t.Fatalf("GetFiles: %v", err)
 	}
@@ -170,17 +170,17 @@ func TestHandleActionMapsToRPC(t *testing.T) {
 		wantMethod string
 		wantArgs   map[string]any
 	}{
-		{`{"action":"start","id":3}`, "torrent-start", map[string]any{"ids": []any{3.0}}},
-		{`{"action":"stop","id":3}`, "torrent-stop", map[string]any{"ids": []any{3.0}}},
-		{`{"action":"reannounce","id":3}`, "torrent-reannounce", map[string]any{"ids": []any{3.0}}},
+		{`{"action":"start","id":"abc3"}`, "torrent-start", map[string]any{"ids": []any{"abc3"}}},
+		{`{"action":"stop","id":"abc3"}`, "torrent-stop", map[string]any{"ids": []any{"abc3"}}},
+		{`{"action":"reannounce","id":"abc3"}`, "torrent-reannounce", map[string]any{"ids": []any{"abc3"}}},
 		{`{"action":"reannounce-all"}`, "torrent-reannounce", nil},
 		{
-			`{"action":"remove","id":3,"deleteData":true}`, "torrent-remove",
-			map[string]any{"ids": []any{3.0}, "delete-local-data": true},
+			`{"action":"remove","id":"abc3","deleteData":true}`, "torrent-remove",
+			map[string]any{"ids": []any{"abc3"}, "delete-local-data": true},
 		},
 		{
-			`{"action":"set-ratio","id":3,"ratio":1.5,"ratioMode":1}`, "torrent-set",
-			map[string]any{"ids": []any{3.0}, "seedRatioLimit": 1.5, "seedRatioMode": 1.0},
+			`{"action":"set-ratio","id":"abc3","ratio":1.5,"ratioMode":1}`, "torrent-set",
+			map[string]any{"ids": []any{"abc3"}, "seedRatioLimit": 1.5, "seedRatioMode": 1.0},
 		},
 		{
 			`{"action":"set-global-ratio","ratio":2,"enabled":true}`, "session-set",
@@ -243,7 +243,7 @@ func TestHandleActionReportsRPCFailure(t *testing.T) {
 	f.result = "torrent not found"
 
 	rec := httptest.NewRecorder()
-	NewServer(client).handleAction(rec, httptest.NewRequest(http.MethodPost, "/api/action", strings.NewReader(`{"action":"start","id":9}`)))
+	NewServer(client).handleAction(rec, httptest.NewRequest(http.MethodPost, "/api/action", strings.NewReader(`{"action":"start","id":"abc9"}`)))
 
 	var body map[string]string
 	if err := json.NewDecoder(rec.Body).Decode(&body); err != nil {
@@ -354,20 +354,20 @@ func TestHandleSetFiles(t *testing.T) {
 	f, client := newFakeTransmission(t)
 	rec := httptest.NewRecorder()
 	NewServer(client).handleSetFiles(rec, httptest.NewRequest(http.MethodPost, "/api/files/set",
-		strings.NewReader(`{"id":4,"indices":[0,2],"wanted":false}`)))
+		strings.NewReader(`{"id":"abc4","indices":[0,2],"wanted":false}`)))
 
 	if rec.Code != http.StatusOK {
 		t.Fatalf("status = %d, want 200", rec.Code)
 	}
 	call := f.lastCall(t)
-	want := map[string]any{"ids": []any{4.0}, "files-unwanted": []any{0.0, 2.0}}
+	want := map[string]any{"ids": []any{"abc4"}, "files-unwanted": []any{0.0, 2.0}}
 	if call.Method != "torrent-set" || !reflect.DeepEqual(call.Arguments, want) {
 		t.Errorf("call = %s %v, want torrent-set %v", call.Method, call.Arguments, want)
 	}
 
 	rec = httptest.NewRecorder()
 	NewServer(client).handleSetFiles(rec, httptest.NewRequest(http.MethodPost, "/api/files/set",
-		strings.NewReader(`{"id":4,"indices":[],"wanted":true}`)))
+		strings.NewReader(`{"id":"abc4","indices":[],"wanted":true}`)))
 	if rec.Code != http.StatusBadRequest {
 		t.Errorf("empty indices: status = %d, want 400", rec.Code)
 	}
@@ -379,7 +379,7 @@ func TestDetailHandlersValidateID(t *testing.T) {
 	handlers := map[string]http.HandlerFunc{"peers": s.handlePeers, "trackers": s.handleTrackers, "files": s.handleFiles}
 
 	for name, h := range handlers {
-		for query, wantErr := range map[string]string{"": "missing id parameter", "?id=abc": "invalid id"} {
+		for query, wantErr := range map[string]string{"": "missing id parameter", "?id=not-a-hash": "invalid id"} {
 			rec := httptest.NewRecorder()
 			h(rec, httptest.NewRequest(http.MethodGet, "/api/"+name+query, nil))
 			if !strings.Contains(rec.Body.String(), wantErr) {
@@ -568,13 +568,13 @@ func firstStreamData(t *testing.T, s *Server) string {
 
 func TestHandleStreamSendsTorrents(t *testing.T) {
 	f, client := newFakeTransmission(t)
-	f.replies["torrent-get"] = map[string]any{"torrents": []map[string]any{{"id": 7, "name": "ubuntu.iso"}}}
+	f.replies["torrent-get"] = map[string]any{"torrents": []map[string]any{{"hashString": "abc7", "name": "ubuntu.iso"}}}
 
 	var got streamTestPayload
 	if err := json.Unmarshal([]byte(firstStreamData(t, NewServer(client))), &got); err != nil {
 		t.Fatalf("decode event: %v", err)
 	}
-	if len(got.Torrents) != 1 || got.Torrents[0].Name != "ubuntu.iso" || got.Error != "" {
+	if len(got.Torrents) != 1 || got.Torrents[0].Name != "ubuntu.iso" || got.Torrents[0].ID != "abc7" || got.Error != "" {
 		t.Errorf("event = %+v, want one torrent named ubuntu.iso and no error", got)
 	}
 }

@@ -12,7 +12,7 @@ import { useTorrentActions } from '@/hooks/useTorrentActions'
 
 interface BulkActionsMenuProps {
   // Torrents the current filter and search show; bulk actions target exactly these.
-  ids: number[]
+  ids: string[]
   total: number
 }
 

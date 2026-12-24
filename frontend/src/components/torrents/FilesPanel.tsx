@@ -8,7 +8,7 @@ import { Checkbox } from '@/components/ui/checkbox'
 import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
 
-export function FilesPanel({ torrentId }: { torrentId: number }) {
+export function FilesPanel({ torrentId }: { torrentId: string }) {
   const [files, setFiles] = useState<TorrentFile[] | null>(null)
   const [selected, setSelected] = useState<Set<number>>(new Set())
 
