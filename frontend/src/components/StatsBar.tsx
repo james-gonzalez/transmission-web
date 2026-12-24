@@ -30,7 +30,7 @@ export function StatsBar({ stats, libraryRatio, freeSpace, portOpen }: StatsBarP
       <Stat label="Torrents" value={String(stats?.torrentCount ?? 0)} />
       <Stat label="Ratio" value={formatRatio(libraryRatio)} />
       <Stat
-        label={freeSpace ? `Free of ${formatBytes(freeSpace.total_size)}` : 'Free'}
+        label={freeSpace?.total_size ? `Free of ${formatBytes(freeSpace.total_size)}` : 'Free'}
         value={freeSpace ? formatBytes(freeSpace['size-bytes']) : '—'}
         valueClassName={freeSpace && freeSpace['size-bytes'] < TEN_GIB ? 'text-destructive' : undefined}
       />

@@ -14,7 +14,7 @@ export const STATUS = {
 } as const satisfies Record<string, TorrentStatus>
 
 export interface Torrent {
-  id: number
+  id: string
   name: string
   status: TorrentStatus
   percentDone: number
@@ -115,12 +115,12 @@ export interface TorrentFile {
 }
 
 export type Action =
-  | { action: 'start'; id: number }
-  | { action: 'stop'; id: number }
-  | { action: 'remove'; id: number; deleteData: boolean }
-  | { action: 'reannounce'; id: number }
+  | { action: 'start'; id: string }
+  | { action: 'stop'; id: string }
+  | { action: 'remove'; id: string; deleteData: boolean }
+  | { action: 'reannounce'; id: string }
   | { action: 'reannounce-all' }
-  | { action: 'set-ratio'; id: number; ratio: number; ratioMode: number }
+  | { action: 'set-ratio'; id: string; ratio: number; ratioMode: number }
   | { action: 'set-global-ratio'; ratio: number; enabled: boolean }
 
 export type StreamPayload =

@@ -14,7 +14,7 @@ import type { Torrent } from '@/api/types'
 interface RemoveTorrentDialogProps {
   torrent: Torrent | null
   onClose: () => void
-  onConfirm: (id: number, deleteData: boolean) => void
+  onConfirm: (id: string, deleteData: boolean) => void
 }
 
 export function RemoveTorrentDialog({ torrent, onClose, onConfirm }: RemoveTorrentDialogProps) {

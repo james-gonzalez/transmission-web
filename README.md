@@ -4,9 +4,10 @@
 [![Release](https://github.com/james-gonzalez/transmission-web/actions/workflows/release.yml/badge.svg)](https://github.com/james-gonzalez/transmission-web/actions/workflows/release.yml)
 [![License](https://img.shields.io/github/license/james-gonzalez/transmission-web)](LICENSE)
 
-A modern, lightweight web interface for the Transmission BitTorrent daemon. A Go
-backend talks to Transmission over RPC and serves a React single-page app that is
-compiled into the binary, so deployment is one file with no external assets.
+A modern, lightweight web interface for the Transmission BitTorrent daemon, with
+qBittorrent supported too. A Go backend talks to the daemon (Transmission RPC or
+the qBittorrent Web API) and serves a React single-page app that is compiled into
+the binary, so deployment is one file with no external assets.
 
 ## Features
 
@@ -30,7 +31,7 @@ Download [`docker-compose.yml`](docker-compose.yml) and
 
 ```bash
 cp .env.example .env
-# Edit .env: point TRANSMISSION_URL at your daemon and set the password
+# Edit .env: pick TORRENT_CLIENT, point its URL at your daemon, set the password
 docker compose up -d
 ```
 
@@ -87,9 +88,13 @@ Configure via environment variables:
 
 | Variable | Description | Default |
 |----------|-------------|---------|
+| `TORRENT_CLIENT` | Daemon to drive: `transmission` or `qbittorrent` | `transmission` |
 | `TRANSMISSION_URL` | Transmission RPC endpoint | `http://localhost:9091/transmission/rpc` |
 | `TRANSMISSION_USER` | Transmission username | `transmission` |
 | `TRANSMISSION_PASS` | Transmission password | _(empty)_ |
+| `QBITTORRENT_URL` | qBittorrent Web UI address | `http://localhost:8080` |
+| `QBITTORRENT_USER` | qBittorrent Web UI username | `admin` |
+| `QBITTORRENT_PASS` | qBittorrent Web UI password | _(empty)_ |
 | `LISTEN_ADDR` | Web server listen address | `:8080` |
 
 ### Example
@@ -102,10 +107,30 @@ export LISTEN_ADDR=":8080"
 ./transmission-web
 ```
 
+### qBittorrent
+
+Set `TORRENT_CLIENT=qbittorrent` and point `QBITTORRENT_URL` at the Web UI
+(qBittorrent 4.1 or newer; 5.x is supported). If both run on one host, move one
+off port 8080, e.g. `LISTEN_ADDR=":8081"`.
+
+```bash
+export TORRENT_CLIENT="qbittorrent"
+export QBITTORRENT_URL="http://localhost:8080"
+export QBITTORRENT_USER="admin"
+export QBITTORRENT_PASS="your-password"
+export LISTEN_ADDR=":8081"
+./transmission-web
+```
+
+Everything works the same, with a few differences in what qBittorrent reports:
+the listening-port status shows `—` (qBittorrent has no port test), the free-space
+figure has no disk total, and the stats panel's files-added, session-count and
+active-time figures stay at 0.
+
 ## Security
 
 **This application has no authentication of its own.** Anyone who can reach
-`LISTEN_ADDR` gets full control of your Transmission daemon, including adding and
+`LISTEN_ADDR` gets full control of your torrent daemon, including adding and
 removing torrents and deleting downloaded data. It is built to run on a trusted
 network.
 

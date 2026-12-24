@@ -49,26 +49,26 @@ export function getStats() {
     info: SessionInfo | null
     version: string
     freeSpace: FreeSpace | null
-    portOpen: boolean
+    portOpen: boolean | null
   }>('/api/stats')
 }
 
-export async function getPeers(id: number) {
+export async function getPeers(id: string) {
   const data = await apiFetch<{ peers: Peer[] | null }>(`/api/peers?id=${id}`)
   return { peers: orEmpty(data.peers) }
 }
 
-export async function getTrackers(id: number) {
+export async function getTrackers(id: string) {
   const data = await apiFetch<{ trackers: TrackerStats[] | null }>(`/api/trackers?id=${id}`)
   return { trackers: orEmpty(data.trackers) }
 }
 
-export async function getFiles(id: number) {
+export async function getFiles(id: string) {
   const data = await apiFetch<{ files: TorrentFile[] | null }>(`/api/files?id=${id}`)
   return { files: orEmpty(data.files) }
 }
 
-export function setFilesWanted(id: number, indices: number[], wanted: boolean) {
+export function setFilesWanted(id: string, indices: number[], wanted: boolean) {
   return apiFetch<{ ok: boolean }>('/api/files/set', jsonPost({ id, indices, wanted }))
 }
 

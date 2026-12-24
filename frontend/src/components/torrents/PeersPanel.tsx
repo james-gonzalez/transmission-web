@@ -5,7 +5,7 @@ import { formatSpeed } from '@/lib/format'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { Progress } from '@/components/ui/progress'
 
-export function PeersPanel({ torrentId }: { torrentId: number }) {
+export function PeersPanel({ torrentId }: { torrentId: string }) {
   const [peers, setPeers] = useState<Peer[] | null>(null)
 
   useEffect(() => {

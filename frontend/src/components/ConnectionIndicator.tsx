@@ -4,7 +4,7 @@ import type { ConnectionStatus } from '@/hooks/useTorrentStream'
 const LABEL: Record<ConnectionStatus, string> = {
   connecting: 'Connecting…',
   live: 'Live',
-  unreachable: 'Transmission unreachable',
+  unreachable: 'Torrent client unreachable',
   offline: 'Reconnecting…',
 }
 
