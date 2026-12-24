@@ -181,7 +181,7 @@ func TestQBittorrentSessionStatsFollowIncrementalSync(t *testing.T) {
 				"cc": map[string]any{"state": "stalledUP"},
 			},
 			"server_state": map[string]any{"dl_info_speed": 100, "up_info_speed": 5, "dl_info_data": 1000,
-				"up_info_data": 50, "alltime_dl": 9000, "alltime_ul": 800, "free_space_on_disk": 123}},
+				"up_info_data": 50, "alltime_dl": 9000, "alltime_ul": 800, "free_space_on_disk": 123}}, //nolint:misspell // qBittorrent field names
 		// Partial: cc starts uploading, bb goes away, only one server field changes.
 		{"rid": 2, "torrents": map[string]any{"cc": map[string]any{"state": "uploading"}},
 			"torrents_removed": []string{"bb"}, "server_state": map[string]any{"dl_info_speed": 7}},
@@ -244,8 +244,9 @@ func TestQBittorrentSetGlobalSeedRatioSendsBothPrefsTogether(t *testing.T) {
 	if err := client.SetGlobalSeedRatio(2, false); err != nil {
 		t.Fatalf("SetGlobalSeedRatio: %v", err)
 	}
-	var got []string
-	for _, c := range f.callsTo("app/setPreferences") {
+	calls := f.callsTo("app/setPreferences")
+	got := make([]string, 0, len(calls))
+	for _, c := range calls {
 		got = append(got, c.Get("json"))
 	}
 	want := []string{`{"max_ratio":2,"max_ratio_enabled":false}`}

@@ -245,8 +245,8 @@ type qbServerState struct {
 	UpSpeed   int64 `json:"up_info_speed"`
 	DLData    int64 `json:"dl_info_data"`
 	UpData    int64 `json:"up_info_data"`
-	AllTimeDL int64 `json:"alltime_dl"`
-	AllTimeUL int64 `json:"alltime_ul"`
+	AllTimeDL int64 `json:"alltime_dl"` //nolint:misspell // qBittorrent field name
+	AllTimeUL int64 `json:"alltime_ul"` //nolint:misspell // qBittorrent field name
 	FreeSpace int64 `json:"free_space_on_disk"`
 }
 
