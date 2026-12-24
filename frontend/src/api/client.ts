@@ -2,6 +2,7 @@ import type {
   Action,
   FreeSpace,
   Peer,
+  SeedingSummary,
   SessionInfo,
   SessionStats,
   Torrent,
@@ -51,6 +52,10 @@ export function getStats() {
     freeSpace: FreeSpace | null
     portOpen: boolean | null
   }>('/api/stats')
+}
+
+export function getSeeding() {
+  return apiFetch<SeedingSummary>('/api/seeding')
 }
 
 export async function getPeers(id: string) {

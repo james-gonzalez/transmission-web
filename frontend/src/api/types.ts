@@ -132,3 +132,38 @@ export interface FreeSpace {
   'size-bytes': number
   total_size: number
 }
+
+// /api/seeding: per-tracker ratios and private torrents still owed seeding.
+export interface SeedingTotal {
+  count: number
+  uploaded: number
+  downloaded: number
+  ratio: number | null // null when nothing was downloaded
+}
+
+export interface SeedingSite extends SeedingTotal {
+  site: string
+  private: boolean
+  low: number // torrents below ratio 1.0
+}
+
+export interface OwedSeed {
+  name: string
+  site: string
+  ratio: number
+  minDays: number
+  daysLeft: number
+}
+
+export interface SeedError {
+  name: string
+  site: string
+  error: string
+}
+
+export interface SeedingSummary {
+  total: SeedingTotal
+  sites: SeedingSite[]
+  mustSeed: OwedSeed[]
+  errors: SeedError[]
+}

@@ -12,6 +12,7 @@ import (
 	"log"
 	"net/http"
 	"os"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -33,6 +34,8 @@ type Config struct {
 	QBittorrentUser  string
 	QBittorrentPass  string
 	ListenAddr       string
+	TrackerRules     string
+	MinSeedDays      string
 }
 
 // Backend is a torrent daemon the web UI can drive. Every implementation
@@ -58,6 +61,7 @@ type Backend interface {
 	SetSeedRatio(id string, ratio float64, mode int) error
 	SetGlobalSeedRatio(ratio float64, enabled bool) error
 	SetFilesWanted(id string, indices []int, wanted bool) error
+	GetSeeding() ([]SeedTorrent, error)
 }
 
 // TransmissionClient handles communication with Transmission RPC
@@ -632,6 +636,64 @@ func (c *TransmissionClient) SetFilesWanted(id string, indices []int, wanted boo
 	return err
 }
 
+// GetSeeding returns what the per-tracker seeding summary needs. "trackers"
+// is the light announce list, not the heavier trackerStats.
+func (c *TransmissionClient) GetSeeding() ([]SeedTorrent, error) {
+	req := &RPCRequest{
+		Method: "torrent-get",
+		Arguments: map[string]interface{}{
+			"fields": []string{
+				"name", "isPrivate", "percentDone", "uploadRatio", "uploadedEver",
+				"downloadedEver", "secondsSeeding", "error", "errorString", "trackers",
+			},
+		},
+	}
+	resp, err := c.doRequest(req)
+	if err != nil {
+		return nil, err
+	}
+
+	var list struct {
+		Torrents []struct {
+			Name           string  `json:"name"`
+			IsPrivate      bool    `json:"isPrivate"`
+			PercentDone    float64 `json:"percentDone"`
+			UploadRatio    float64 `json:"uploadRatio"`
+			UploadedEver   int64   `json:"uploadedEver"`
+			DownloadedEver int64   `json:"downloadedEver"`
+			SecondsSeeding int64   `json:"secondsSeeding"`
+			Error          int     `json:"error"`
+			ErrorString    string  `json:"errorString"`
+			Trackers       []struct {
+				Announce string `json:"announce"`
+			} `json:"trackers"`
+		} `json:"torrents"`
+	}
+	if err := json.Unmarshal(resp.Arguments, &list); err != nil {
+		return nil, err
+	}
+
+	torrents := make([]SeedTorrent, len(list.Torrents))
+	for i, t := range list.Torrents {
+		torrents[i] = SeedTorrent{
+			Name:           t.Name,
+			IsPrivate:      t.IsPrivate,
+			PercentDone:    t.PercentDone,
+			Ratio:          t.UploadRatio,
+			Uploaded:       t.UploadedEver,
+			Downloaded:     t.DownloadedEver,
+			SecondsSeeding: t.SecondsSeeding,
+		}
+		if len(t.Trackers) > 0 {
+			torrents[i].Tracker = t.Trackers[0].Announce
+		}
+		if t.Error != 0 {
+			torrents[i].Error = t.ErrorString
+		}
+	}
+	return torrents, nil
+}
+
 // Server holds the application state
 type Server struct {
 	client Backend
@@ -643,7 +705,8 @@ type Server struct {
 	cachedFSAt   time.Time
 	cachedDir    string
 
-	stream *streamHub
+	stream  *streamHub
+	seeding seedingConfig
 }
 
 // streamHub polls Transmission on behalf of every /api/stream client at once,
@@ -791,7 +854,8 @@ func (s *Server) cachedFreeSpace() *FreeSpace {
 
 func NewServer(client Backend) *Server {
 	s := &Server{
-		client: client,
+		client:  client,
+		seeding: seedingConfig{defaultDays: 10},
 	}
 	s.stream = newStreamHub(s.pollStream, 1*time.Second)
 	return s
@@ -1185,6 +1249,8 @@ func main() {
 		QBittorrentUser:  getEnv("QBITTORRENT_USER", "admin"),
 		QBittorrentPass:  getEnv("QBITTORRENT_PASS", ""),
 		ListenAddr:       getEnv("LISTEN_ADDR", ":8080"),
+		TrackerRules:     getEnv("TRACKER_RULES", ""),
+		MinSeedDays:      getEnv("MIN_SEED_DAYS", "10"),
 	}
 
 	var client Backend
@@ -1200,6 +1266,13 @@ func main() {
 	}
 
 	server := NewServer(client)
+	var err error
+	if server.seeding.rules, err = parseTrackerRules(config.TrackerRules); err != nil {
+		log.Fatalf("TRACKER_RULES: %v", err)
+	}
+	if server.seeding.defaultDays, err = strconv.ParseFloat(config.MinSeedDays, 64); err != nil || server.seeding.defaultDays <= 0 {
+		log.Fatalf("MIN_SEED_DAYS must be a positive number, got %q", config.MinSeedDays)
+	}
 
 	frontend, err := newFrontendHandler()
 	if err != nil {
@@ -1218,6 +1291,7 @@ func main() {
 	http.Handle("/api/files", gz(http.HandlerFunc(server.handleFiles)))
 	http.Handle("/api/files/set", gz(http.HandlerFunc(server.handleSetFiles)))
 	http.Handle("/api/stats", gz(http.HandlerFunc(server.handleStats)))
+	http.Handle("/api/seeding", gz(http.HandlerFunc(server.handleSeeding)))
 	http.HandleFunc("/api/stream", server.handleStream) // SSE — no gzip
 	http.Handle("/api/add", gz(http.HandlerFunc(server.handleAdd)))
 	http.Handle("/api/action", gz(http.HandlerFunc(server.handleAction)))
