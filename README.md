@@ -17,6 +17,7 @@ the binary, so deployment is one file with no external assets.
 - **Filter, sort and paginate** — narrow by status or name and sort by any column; large torrent lists are paginated
 - **Detail panels** — per-torrent peers (IP, client, flags, rates), trackers, and a file list where individual files can be deselected mid-download
 - **Seed ratio control** — set a ratio limit per torrent or change the global default
+- **Tracker ratios** — upload, download and ratio per tracker site, private trackers first, plus a list of private torrents still owed seeding under each site's hit-and-run rules, and tracker errors
 - **Global statistics** — session and cumulative transfer totals, ratios, disk space and listening-port status
 - **Dark theme**, keyboard accessible, responsive down to mobile widths
 
@@ -96,6 +97,8 @@ Configure via environment variables:
 | `QBITTORRENT_USER` | qBittorrent Web UI username | `admin` |
 | `QBITTORRENT_PASS` | qBittorrent Web UI password | _(empty)_ |
 | `LISTEN_ADDR` | Web server listen address | `:8080` |
+| `TRACKER_RULES` | Tracker site names and minimum seed days, see below | _(empty)_ |
+| `MIN_SEED_DAYS` | Minimum seed days for private trackers without their own rule | `10` |
 
 ### Example
 
@@ -126,6 +129,24 @@ Everything works the same, with a few differences in what qBittorrent reports:
 the listening-port status shows `—` (qBittorrent has no port test), the free-space
 figure has no disk total, and the stats panel's files-added, session-count and
 active-time figures stay at 0.
+
+### Tracker rules
+
+The **Trackers** dialog groups torrents by announce domain (the host's last two
+labels, e.g. `tracker.torrentleech.org` → `torrentleech.org`) and lists private
+torrents still owed seeding: complete, below ratio 1.0, and seeded for less than
+the site's minimum. Reaching either clears the obligation. Ratios are the
+client's own, so the tracker's figure can lag behind.
+
+`TRACKER_RULES` gives domains a display name and, optionally, a minimum seed
+time in days, as comma-separated `domain=Name[:days]` entries:
+
+```bash
+export TRACKER_RULES="torrentleech.org=TorrentLeech:10,jumbohostpro.eu=TorrentDay:3"
+```
+
+Domains without a rule are shown as-is and use `MIN_SEED_DAYS`. qBittorrent
+reports which torrents are private from version 5.0; on 4.x none are.
 
 ## Security
 

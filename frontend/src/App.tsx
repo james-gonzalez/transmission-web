@@ -8,6 +8,7 @@ import { TorrentList } from '@/components/torrents/TorrentList'
 import { RemoveTorrentDialog } from '@/components/RemoveTorrentDialog'
 import { StatsDialog } from '@/components/StatsDialog'
 import { GlobalRatioDialog } from '@/components/GlobalRatioDialog'
+import { TrackersDialog } from '@/components/TrackersDialog'
 import { useTorrentStream } from '@/hooks/useTorrentStream'
 import { useTorrentActions } from '@/hooks/useTorrentActions'
 import { getStats } from '@/api/client'
@@ -28,6 +29,7 @@ function App() {
   const [removeTarget, setRemoveTarget] = useState<Torrent | null>(null)
   const [statsOpen, setStatsOpen] = useState(false)
   const [globalRatioOpen, setGlobalRatioOpen] = useState(false)
+  const [trackersOpen, setTrackersOpen] = useState(false)
 
   const visibleIds = filterTorrents(torrents, filter, search).map((t) => t.id)
 
@@ -58,6 +60,7 @@ function App() {
         portOpen={portOpen}
         onOpenStats={() => setStatsOpen(true)}
         onOpenGlobalRatio={() => setGlobalRatioOpen(true)}
+        onOpenTrackers={() => setTrackersOpen(true)}
       />
 
       <AddTorrentForm />
@@ -95,6 +98,7 @@ function App() {
         }}
       />
       <StatsDialog open={statsOpen} onClose={() => setStatsOpen(false)} />
+      <TrackersDialog open={trackersOpen} onClose={() => setTrackersOpen(false)} />
       <GlobalRatioDialog open={globalRatioOpen} onClose={() => setGlobalRatioOpen(false)} />
       <Toaster />
     </div>

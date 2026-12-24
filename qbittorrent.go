@@ -209,11 +209,8 @@ func (q *qbTorrent) toTorrent() Torrent {
 	if q.ETA >= qbETAUnknown {
 		t.ETA = -1
 	}
-	switch q.State {
-	case "error":
-		t.Error, t.ErrorString = 3, "qBittorrent reported an error for this torrent"
-	case "missingFiles":
-		t.Error, t.ErrorString = 3, "Torrent data files are missing"
+	if msg := qbStateError(q.State); msg != "" {
+		t.Error, t.ErrorString = 3, msg // 3: Transmission's "local error"
 	}
 	// ratio_limit: -2 follows the global limit, -1 is unlimited.
 	switch q.RatioLimit {
@@ -225,6 +222,18 @@ func (q *qbTorrent) toTorrent() Torrent {
 		t.SeedRatioMode, t.SeedRatioLimit = 1, q.RatioLimit
 	}
 	return t
+}
+
+// qbStateError describes the states qBittorrent uses for a broken torrent;
+// "" for any other state.
+func qbStateError(state string) string {
+	switch state {
+	case "error":
+		return "qBittorrent reported an error for this torrent"
+	case "missingFiles":
+		return "Torrent data files are missing"
+	}
+	return ""
 }
 
 // GetTorrents lists every torrent.
@@ -682,4 +691,49 @@ func (c *QBittorrentClient) SetFilesWanted(id string, indices []int, wanted bool
 		priority = "1"
 	}
 	return c.post("torrents/filePrio", url.Values{"hash": {id}, "id": {strings.Join(ids, "|")}, "priority": {priority}})
+}
+
+// GetSeeding returns what the per-tracker seeding summary needs. The private
+// flag only exists since qBittorrent 5.0 (as isPrivate, later "private");
+// older versions report every torrent as public. "tracker" is the current working tracker, empty when none is
+// working, so the magnet link's first tracker stands in.
+func (c *QBittorrentClient) GetSeeding() ([]SeedTorrent, error) {
+	var list []struct {
+		Name        string  `json:"name"`
+		State       string  `json:"state"`
+		IsPrivate   bool    `json:"isPrivate"`
+		Private     bool    `json:"private"`
+		Progress    float64 `json:"progress"`
+		Ratio       float64 `json:"ratio"`
+		Uploaded    int64   `json:"uploaded"`
+		Downloaded  int64   `json:"downloaded"`
+		SeedingTime int64   `json:"seeding_time"`
+		Tracker     string  `json:"tracker"`
+		MagnetURI   string  `json:"magnet_uri"`
+	}
+	if err := c.getJSON("torrents/info", nil, &list); err != nil {
+		return nil, err
+	}
+
+	torrents := make([]SeedTorrent, len(list))
+	for i, t := range list {
+		tracker := t.Tracker
+		if tracker == "" {
+			if u, err := url.Parse(t.MagnetURI); err == nil {
+				tracker = u.Query().Get("tr")
+			}
+		}
+		torrents[i] = SeedTorrent{
+			Name:           t.Name,
+			Tracker:        tracker,
+			IsPrivate:      t.IsPrivate || t.Private,
+			PercentDone:    t.Progress,
+			Ratio:          t.Ratio,
+			Uploaded:       t.Uploaded,
+			Downloaded:     t.Downloaded,
+			SecondsSeeding: t.SeedingTime,
+			Error:          qbStateError(t.State),
+		}
+	}
+	return torrents, nil
 }
