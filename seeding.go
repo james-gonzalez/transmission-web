@@ -36,7 +36,7 @@ type TrackerRule struct {
 
 // parseTrackerRules reads TRACKER_RULES: comma-separated
 // domain=Name[:minSeedDays] entries, e.g.
-// "torrentleech.org=TorrentLeech:10,jumbohostpro.eu=TorrentDay:3".
+// "alpha.example=Alpha:10,bravo.example=Bravo:3".
 // The domain is the announce host's last two labels.
 func parseTrackerRules(s string) (map[string]TrackerRule, error) {
 	rules := map[string]TrackerRule{}
@@ -68,7 +68,7 @@ func parseTrackerRules(s string) (map[string]TrackerRule, error) {
 }
 
 // trackerDomain turns an announce URL into the domain sites are grouped by:
-// https://tracker.torrentleech.org:443/a/x -> torrentleech.org. IP hosts are
+// https://tracker.alpha.example:443/a/x -> alpha.example. IP hosts are
 // kept whole.
 func trackerDomain(announce string) string {
 	u, err := url.Parse(announce)
