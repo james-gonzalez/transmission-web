@@ -133,7 +133,7 @@ active-time figures stay at 0.
 ### Tracker rules
 
 The **Trackers** dialog groups torrents by announce domain (the host's last two
-labels, e.g. `tracker.torrentleech.org` → `torrentleech.org`) and lists private
+labels, e.g. `tracker.alpha.example` → `alpha.example`) and lists private
 torrents still owed seeding: complete, below ratio 1.0, and seeded for less than
 the site's minimum. Reaching either clears the obligation. Ratios are the
 client's own, so the tracker's figure can lag behind.
@@ -142,7 +142,7 @@ client's own, so the tracker's figure can lag behind.
 time in days, as comma-separated `domain=Name[:days]` entries:
 
 ```bash
-export TRACKER_RULES="torrentleech.org=TorrentLeech:10,jumbohostpro.eu=TorrentDay:3"
+export TRACKER_RULES="alpha.example=Alpha:10,bravo.example=Bravo:3"
 ```
 
 Domains without a rule are shown as-is and use `MIN_SEED_DAYS`. qBittorrent

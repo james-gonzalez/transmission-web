@@ -10,15 +10,15 @@ import (
 )
 
 func TestParseTrackerRules(t *testing.T) {
-	got, err := parseTrackerRules(" torrentleech.org=TorrentLeech:10, Jumbohostpro.eu=TorrentDay:3 ,seedcore.net=SeedCore,example.org=,")
+	got, err := parseTrackerRules(" alpha.example=Alpha:10, Bravo.example=Bravo:3 ,charlie.example=Charlie,example.org=,")
 	if err != nil {
 		t.Fatalf("parseTrackerRules: %v", err)
 	}
 	want := map[string]TrackerRule{
-		"torrentleech.org": {Name: "TorrentLeech", MinSeedDays: 10},
-		"jumbohostpro.eu":  {Name: "TorrentDay", MinSeedDays: 3},
-		"seedcore.net":     {Name: "SeedCore"},
-		"example.org":      {Name: "example.org"},
+		"alpha.example":   {Name: "Alpha", MinSeedDays: 10},
+		"bravo.example":   {Name: "Bravo", MinSeedDays: 3},
+		"charlie.example": {Name: "Charlie"},
+		"example.org":     {Name: "example.org"},
 	}
 	if !reflect.DeepEqual(got, want) {
 		t.Errorf("rules = %+v, want %+v", got, want)
@@ -36,12 +36,12 @@ func TestParseTrackerRules(t *testing.T) {
 
 func TestTrackerDomain(t *testing.T) {
 	for in, want := range map[string]string{
-		"https://tracker.torrentleech.org:443/a/key/announce": "torrentleech.org",
-		"udp://Open.Example.COM:1337":                         "example.com",
-		"http://example.org/announce":                         "example.org",
-		"http://127.0.0.1:1/announce":                         "127.0.0.1",
-		"":                                                    "",
-		"not a url":                                           "",
+		"https://tracker.alpha.example:443/a/key/announce": "alpha.example",
+		"udp://Open.Example.COM:1337":                      "example.com",
+		"http://example.org/announce":                      "example.org",
+		"http://127.0.0.1:1/announce":                      "127.0.0.1",
+		"":                                                 "",
+		"not a url":                                        "",
 	} {
 		if got := trackerDomain(in); got != want {
 			t.Errorf("trackerDomain(%q) = %q, want %q", in, got, want)
@@ -53,22 +53,22 @@ func f64(v float64) *float64 { return &v }
 
 func TestSummarizeSeeding(t *testing.T) {
 	const day = 86400
-	rules := map[string]TrackerRule{"torrentleech.org": {Name: "TorrentLeech", MinSeedDays: 10}, "seedcore.net": {Name: "SeedCore"}}
+	rules := map[string]TrackerRule{"alpha.example": {Name: "Alpha", MinSeedDays: 10}, "charlie.example": {Name: "Charlie"}}
 	torrents := []SeedTorrent{
 		// Owed: private, complete, below 1.0, 2 of 10 days seeded.
-		{Name: "tl-owed", Tracker: "https://tracker.torrentleech.org/a", IsPrivate: true, PercentDone: 1, Ratio: 0.5, Uploaded: 50, Downloaded: 100, SecondsSeeding: 2 * day},
+		{Name: "alpha-owed", Tracker: "https://tracker.alpha.example/a", IsPrivate: true, PercentDone: 1, Ratio: 0.5, Uploaded: 50, Downloaded: 100, SecondsSeeding: 2 * day},
 		// Clear: past the minimum seed time.
-		{Name: "tl-done", Tracker: "https://tracker.torrentleech.org/a", IsPrivate: true, PercentDone: 1, Ratio: 0.2, Uploaded: 20, Downloaded: 100, SecondsSeeding: 11 * day},
-		// SeedCore has no days of its own, so the default (3) applies: owed.
-		{Name: "sc-owed", Tracker: "https://seedcore.net/announce", IsPrivate: true, PercentDone: 1, Ratio: 0.9, Uploaded: 90, Downloaded: 100, SecondsSeeding: day},
+		{Name: "alpha-done", Tracker: "https://tracker.alpha.example/a", IsPrivate: true, PercentDone: 1, Ratio: 0.2, Uploaded: 20, Downloaded: 100, SecondsSeeding: 11 * day},
+		// Charlie has no days of its own, so the default (3) applies: owed.
+		{Name: "charlie-owed", Tracker: "https://charlie.example/announce", IsPrivate: true, PercentDone: 1, Ratio: 0.9, Uploaded: 90, Downloaded: 100, SecondsSeeding: day},
 		// Not complete: not owed yet, but below 1.0.
-		{Name: "sc-partial", Tracker: "https://seedcore.net/announce", IsPrivate: true, PercentDone: 0.5, Ratio: 0, Downloaded: 50},
+		{Name: "charlie-partial", Tracker: "https://charlie.example/announce", IsPrivate: true, PercentDone: 0.5, Ratio: 0, Downloaded: 50},
 		// Public, below 1.0: never owed. Has an error.
-		{Name: "pub", Tracker: "udp://tracker.opentrackr.org:1337/announce", PercentDone: 1, Ratio: 0.1, Uploaded: 1000, Downloaded: 10000, Error: "Tracker gave HTTP 404"},
+		{Name: "pub", Tracker: "udp://tracker.public.example:1337/announce", PercentDone: 1, Ratio: 0.1, Uploaded: 1000, Downloaded: 10000, Error: "Tracker gave HTTP 404"},
 		// Nothing downloaded: not "below 1.0" and not owed, whether the client
 		// reports that as ratio -1 (Transmission) or 0 (qBittorrent).
-		{Name: "added-complete", Tracker: "https://seedcore.net/announce", IsPrivate: true, PercentDone: 1, Ratio: -1},
-		{Name: "cross-seed", Tracker: "https://seedcore.net/announce", IsPrivate: true, PercentDone: 1, Ratio: 0},
+		{Name: "added-complete", Tracker: "https://charlie.example/announce", IsPrivate: true, PercentDone: 1, Ratio: -1},
+		{Name: "cross-seed", Tracker: "https://charlie.example/announce", IsPrivate: true, PercentDone: 1, Ratio: 0},
 		{Name: "trackerless"},
 	}
 
@@ -80,9 +80,9 @@ func TestSummarizeSeeding(t *testing.T) {
 	}
 
 	wantSites := []seedingSite{
-		{Site: "SeedCore", Private: true, Low: 2, seedingTotal: seedingTotal{Count: 4, Uploaded: 90, Downloaded: 150, Ratio: f64(90.0 / 150)}},
-		{Site: "TorrentLeech", Private: true, Low: 2, seedingTotal: seedingTotal{Count: 2, Uploaded: 70, Downloaded: 200, Ratio: f64(70.0 / 200)}},
-		{Site: "opentrackr.org", Low: 1, seedingTotal: seedingTotal{Count: 1, Uploaded: 1000, Downloaded: 10000, Ratio: f64(0.1)}},
+		{Site: "Charlie", Private: true, Low: 2, seedingTotal: seedingTotal{Count: 4, Uploaded: 90, Downloaded: 150, Ratio: f64(90.0 / 150)}},
+		{Site: "Alpha", Private: true, Low: 2, seedingTotal: seedingTotal{Count: 2, Uploaded: 70, Downloaded: 200, Ratio: f64(70.0 / 200)}},
+		{Site: "public.example", Low: 1, seedingTotal: seedingTotal{Count: 1, Uploaded: 1000, Downloaded: 10000, Ratio: f64(0.1)}},
 		{Site: "no tracker", seedingTotal: seedingTotal{Count: 1}},
 	}
 	if !reflect.DeepEqual(got.Sites, wantSites) {
@@ -90,14 +90,14 @@ func TestSummarizeSeeding(t *testing.T) {
 	}
 
 	wantOwed := []owedSeed{
-		{Name: "sc-owed", Site: "SeedCore", Ratio: 0.9, MinDays: 3, DaysLeft: 2},
-		{Name: "tl-owed", Site: "TorrentLeech", Ratio: 0.5, MinDays: 10, DaysLeft: 8},
+		{Name: "charlie-owed", Site: "Charlie", Ratio: 0.9, MinDays: 3, DaysLeft: 2},
+		{Name: "alpha-owed", Site: "Alpha", Ratio: 0.5, MinDays: 10, DaysLeft: 8},
 	}
 	if !reflect.DeepEqual(got.MustSeed, wantOwed) {
 		t.Errorf("mustSeed = %+v, want %+v", got.MustSeed, wantOwed)
 	}
 
-	wantErrors := []seedError{{Name: "pub", Site: "opentrackr.org", Error: "Tracker gave HTTP 404"}}
+	wantErrors := []seedError{{Name: "pub", Site: "public.example", Error: "Tracker gave HTTP 404"}}
 	if !reflect.DeepEqual(got.Errors, wantErrors) {
 		t.Errorf("errors = %+v, want %+v", got.Errors, wantErrors)
 	}
